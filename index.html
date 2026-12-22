@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Genesis Block</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: network map is the stage; a docked console below (right on desktop) holds mining, node, wallet and timeline tabs. */
+:root{
+  --bg:#0a0f16; --panel:#101821; --panel2:#16212d; --line:#233140;
+  --ink:#e8eef5; --mute:#8b9db0; --btc:#f7931a; --btc-ink:#1b1100;
+  --v4:#7cc8f4; --v6:#8fe3bd; --tor:#b7a0ff; --bad:#ff6b6b; --good:#5fd38d;
+  --disp:'Bricolage Grotesque',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:var(--disp);-webkit-text-size-adjust:100%}
+body{overflow:hidden}
+button{font:inherit;color:inherit}
+#app{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) minmax(0,46%);grid-template-columns:minmax(0,1fr)}
+#top{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;padding:10px 16px 8px;border-bottom:1px solid var(--line);background:var(--bg)}
+.brand{font-weight:800;font-size:15px;letter-spacing:.02em;color:var(--btc);text-transform:uppercase}
+#date{font-family:var(--mono);font-size:15px;font-weight:600;margin-left:auto}
+.chips{display:flex;gap:2px 14px;flex-wrap:wrap;width:100%;order:3}
+.chip{font-family:var(--mono);font-size:12px;color:var(--mute);white-space:nowrap}
+.chip b{color:var(--ink);font-weight:600}
+#stage{position:relative;min-height:0;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#101a26 0%,var(--bg) 70%)}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:manipulation}
+#era{position:absolute;left:14px;top:12px;pointer-events:none}
+#era small{display:block;font-family:var(--mono);font-size:11px;color:var(--mute);letter-spacing:.08em;text-transform:uppercase}
+#era strong{font-size:20px;font-weight:700;line-height:1.15;text-wrap:balance}
+#legend{position:absolute;left:14px;bottom:10px;display:flex;gap:4px 12px;flex-wrap:wrap;font-family:var(--mono);font-size:11px;color:var(--mute);max-width:70%}
+#legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:0}
+#nodeinfo{position:absolute;right:12px;bottom:10px;font-family:var(--mono);font-size:11px;color:var(--ink);background:rgba(16,24,33,.9);border:1px solid var(--line);padding:5px 8px;border-radius:6px;display:none}
+#banner{position:absolute;left:12px;right:12px;top:58px;background:rgba(16,24,33,.94);border:1px solid var(--line);border-left:3px solid var(--btc);border-radius:8px;padding:9px 12px;transform:translateY(-8px);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;max-width:460px}
+#banner.on{opacity:1;transform:none}
+#banner .bd{font-family:var(--mono);font-size:11px;color:var(--mute)}
+#banner .bt{font-weight:700;font-size:15px;margin:1px 0 2px}
+#banner .bb{font-size:13px;color:#c9d5e1;line-height:1.35}
+#banner.x{border-left-color:var(--bad)} #banner.h{border-left-color:#ffd37a} #banner.r{border-left-color:var(--good)}
+#dock{display:flex;flex-direction:column;min-height:0;background:var(--panel);border-top:1px solid var(--line)}
+#ctl{display:flex;gap:8px;align-items:center;padding:8px 12px;flex-wrap:wrap}
+.btn{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:13px;font-weight:600;cursor:pointer;min-height:38px}
+.btn:hover:not(:disabled){border-color:#3a5068}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.primary{background:var(--btc);border-color:var(--btc);color:var(--btc-ink)}
+.btn:focus-visible,.tab:focus-visible,.sp:focus-visible{outline:2px solid var(--v4);outline-offset:2px}
+#play{min-width:96px;display:flex;align-items:center;justify-content:center;gap:7px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.sp{background:transparent;border:0;border-right:1px solid var(--line);padding:8px 10px;font-family:var(--mono);font-size:12px;cursor:pointer;min-height:38px;color:var(--mute)}
+.sp:last-child{border-right:0}
+.sp[aria-pressed="true"]{background:var(--panel2);color:var(--ink)}
+.ap{font-size:12px;color:var(--mute);display:flex;align-items:center;gap:6px;margin-left:auto}
+.tabs{display:flex;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.tab{flex:1;background:transparent;border:0;padding:10px 4px;font-size:13px;font-weight:600;color:var(--mute);cursor:pointer;border-bottom:2px solid transparent}
+.tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--btc)}
+#panels{flex:1;min-height:0;overflow-y:auto;padding:12px 14px 18px}
+.pn{display:none}.pn.on{display:block}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;margin-bottom:12px}
+.grid label{display:block;font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.06em}
+.grid b{font-family:var(--mono);font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.note{font-size:12px;color:var(--mute);line-height:1.45;margin:8px 0}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.row .n{font-weight:700;font-size:14px}
+.row .s{font-family:var(--mono);font-size:11px;color:var(--mute)}
+.pill{display:inline-block;font-family:var(--mono);font-size:10px;padding:1px 6px;border-radius:99px;border:1px solid var(--line);color:var(--mute);margin-left:6px;vertical-align:1px}
+.pill.run{color:var(--good);border-color:#2b5a40}.pill.idle{color:var(--bad);border-color:#5a2b2b}
+.row.lock{opacity:.45}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.sub{font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.06em;margin:12px 0 4px}
+#msg{min-height:18px;font-family:var(--mono);font-size:12px;color:var(--good)}
+#chart{width:100%;height:170px;display:block;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+#log{list-style:none;margin:10px 0 0;padding:0}
+#log li{padding:8px 0;border-top:1px solid var(--line)}
+#log .ld{font-family:var(--mono);font-size:11px;color:var(--mute)}
+#log .lt{font-weight:700;font-size:14px}
+#log .lb{font-size:12.5px;color:#b9c7d5;line-height:1.4}
+#log li.x .lt{color:var(--bad)} #log li.r .lt{color:var(--good)} #log li.h .lt{color:#ffd37a}
+.badges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.bdg{border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:12px;color:var(--mute)}
+.bdg b{display:block;font-size:13px;color:var(--mute)}
+.bdg.got{border-color:var(--btc);color:#d9c3a1}.bdg.got b{color:var(--btc)}
+#modal{position:fixed;inset:0;background:rgba(5,8,12,.72);display:none;align-items:flex-end;justify-content:center;padding:12px;z-index:20}
+#modal.on{display:flex}
+.card{width:100%;max-width:480px;background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--btc);border-radius:12px;padding:16px 16px 14px;max-height:88%;overflow-y:auto}
+.card .cd{font-family:var(--mono);font-size:12px;color:var(--mute)}
+.card h2{margin:2px 0 8px;font-size:24px;line-height:1.1;font-weight:800;text-wrap:balance}
+.card p{margin:0 0 10px;font-size:14px;line-height:1.5;color:#c9d5e1}
+.card .btns{margin-bottom:0}
+.sum{display:grid;grid-template-columns:1fr auto;gap:5px 12px;font-family:var(--mono);font-size:13px;margin:6px 0 12px}
+.sum span:nth-child(odd){color:var(--mute)}
+@media (min-width:900px){
+  #app{grid-template-columns:minmax(0,1fr) 410px;grid-template-rows:auto minmax(0,1fr)}
+  #top{grid-column:1/3}
+  .chips{width:auto;order:2}
+  #date{order:3}
+  #dock{border-top:0;border-left:1px solid var(--line)}
+  #era strong{font-size:26px}
+  #modal{align-items:center}
+}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#chart2{margin-top:10px}
+@media (prefers-reduced-motion:reduce){#banner{transition:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <span class="brand">Genesis Block</span>
+    <div class="chips">
+      <span class="chip">BTC <b id="c-price">no market</b></span>
+      <span class="chip">Block <b id="c-height">0</b></span>
+      <span class="chip">Nodes <b id="c-nodes">1</b></span>
+      <span class="chip">Reward <b id="c-reward">50</b></span>
+    </div>
+    <span id="date">3 Jan 2009</span>
+  </header>
+
+  <main id="stage">
+    <canvas id="cv" aria-label="Live map of the Bitcoin peer-to-peer network"></canvas>
+    <div id="era"><small id="era-y">2009</small><strong id="era-t">The cypherpunk years</strong></div>
+    <div id="banner" role="status"><div class="bd" id="b-d"></div><div class="bt" id="b-t"></div><div class="bb" id="b-b"></div></div>
+    <div id="legend">
+      <span><i style="background:var(--btc)"></i>You</span>
+      <span><i style="background:var(--v4)"></i>IPv4</span>
+      <span id="lg6"><i style="background:var(--v6)"></i>IPv6</span>
+      <span id="lgT"><i style="background:var(--tor)"></i>Tor</span>
+    </div>
+    <div id="nodeinfo"></div>
+  </main>
+
+  <section id="dock">
+    <div id="ctl">
+      <button class="btn primary" id="play" type="button"><svg id="ico" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1l9 5-9 5z" fill="currentColor"/></svg><span id="play-t">Play</span></button>
+      <div class="seg" role="group" aria-label="Speed">
+        <button class="sp" type="button" data-sp="1" aria-pressed="true">1×</button>
+        <button class="sp" type="button" data-sp="2" aria-pressed="false">2×</button>
+        <button class="sp" type="button" data-sp="4" aria-pressed="false">4×</button>
+        <button class="sp" type="button" data-sp="8" aria-pressed="false">8×</button>
+      </div>
+      <button class="btn" id="skip" type="button" title="Jump to the next event">Next event</button>
+      <label class="ap"><input type="checkbox" id="ap" checked> Pause on big events</label>
+    </div>
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" type="button" data-tab="mine" aria-selected="true">Mine</button>
+      <button class="tab" role="tab" type="button" data-tab="net" aria-selected="false">Network</button>
+      <button class="tab" role="tab" type="button" data-tab="wal" aria-selected="false">Wallet</button>
+      <button class="tab" role="tab" type="button" data-tab="tl" aria-selected="false">Timeline</button>
+    </div>
+    <div id="panels">
+      <div class="pn on" id="pn-mine">
+        <div class="grid">
+          <div><label>Network hash rate</label><b id="m-net">0</b></div>
+          <div><label>Your hash rate</label><b id="m-hash">0</b></div>
+          <div><label>Block share</label><b id="m-share">0%</b></div>
+          <div><label>Mined per day</label><b id="m-day">0</b></div>
+          <div><label>Power per day</label><b id="m-pow">$0</b></div>
+          <div><label>Orphan rate</label><b id="m-orph">0%</b></div>
+          <div><label>Blocks found (est.)</label><b id="m-blocks">0</b></div>
+          <div><label>Next difficulty retarget</label><b id="m-ret">0 days</b></div>
+        </div>
+        <p class="note" id="m-note"></p>
+        <div id="hw"></div>
+      </div>
+
+      <div class="pn" id="pn-net">
+        <div class="grid">
+          <div><label>Other reachable nodes (approx.)</label><b id="n-real">0</b></div>
+          <div><label>Nodes you run</label><b id="n-own">1</b></div>
+          <div><label>Peers per node</label><b id="n-peers">0</b></div>
+          <div><label>Tor share</label><b id="n-tor">0%</b></div>
+          <div><label>Hops to reach all</label><b id="n-hops">0</b></div>
+          <div><label>Upkeep per month</label><b id="n-cost">$0</b></div>
+        </div>
+        <div class="btns"><button class="btn primary" id="addNode" type="button">Run another node ($25)</button></div>
+        <p class="note">Every node keeps its own copy of the chain and checks each block. Nodes you run relay your blocks sooner, so fewer of them get orphaned. Each connects out to up to eight random peers, the way Bitcoin Core does.</p>
+        <p class="note">The map draws a scaled sample of the network. Counts are approximate: Bitnodes listed about 25,000 reachable nodes in February 2026, with roughly two thirds on Tor.</p>
+      </div>
+
+      <div class="pn" id="pn-wal">
+        <div class="grid">
+          <div><label>Cash</label><b id="w-cash">$0</b></div>
+          <div><label>Bitcoin</label><b id="w-btc">0</b></div>
+          <div><label>Price</label><b id="w-price">no market</b></div>
+          <div><label>Net worth</label><b id="w-nw">$0</b></div>
+          <div><label>Mined coins, if never sold</label><b id="w-hodl">$0</b></div>
+        </div>
+        <div class="sub">Buy</div>
+        <div class="btns">
+          <button class="btn" type="button" data-buy="100">$100</button>
+          <button class="btn" type="button" data-buy="1000">$1,000</button>
+          <button class="btn" type="button" data-buy="all">All cash</button>
+        </div>
+        <div class="sub">Sell</div>
+        <div class="btns">
+          <button class="btn" type="button" data-sell="0.25">25%</button>
+          <button class="btn" type="button" data-sell="0.5">50%</button>
+          <button class="btn" type="button" data-sell="1">All</button>
+        </div>
+        <div id="msg" aria-live="polite"></div>
+        <p class="note">Trades carry a 0.5% spread. You earn $150 a month from a day job, and power and node bills come out of cash first. If cash runs out, coins are sold to cover them.</p>
+        <div class="sub">Badges</div>
+        <div class="badges" id="badges"></div>
+      </div>
+
+      <div class="pn" id="pn-tl">
+        <canvas id="chart" aria-label="Price and net worth, log scale"></canvas>
+        <canvas id="chart2" aria-label="Cash and bitcoin holdings over time, log scale"></canvas>
+        <p class="note">Top: BTC price (orange) and your net worth (white). Bottom: your cash (blue) and bitcoin value (orange). Log scales. Price follows approximate monthly anchors from public history; the final months of 2026 are estimated.</p>
+        <ol id="log"></ol>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div id="sr" class="sr" aria-live="polite"></div>
+<div id="modal" role="dialog" aria-modal="true" aria-labelledby="m-title"><div class="card" id="card"></div></div>
+
+<script>/* FalconHub v2.1 seed: deterministic Math.random stream (mulberry32) from stored seed + session counter (Meridian/Wattle pattern) */
+(function(){try{var slug="genesis";var k='fh2-seed-'+slug,ck='fh2-seedn-'+slug;
+var seed=localStorage.getItem(k);if(!seed){seed=String(Math.floor(Math.random()*1e9));localStorage.setItem(k,seed)}
+var n=(parseInt(localStorage.getItem(ck)||'0',10)||0)+1;localStorage.setItem(ck,String(n));
+var h=2166136261,s=seed+':'+n;for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}
+var a=h>>>0;Math.random=function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+window.__fhSeed=seed;window.__fhSeedSession=n;}catch(e){}})();
+</script>
+<script>
+(()=>{
+'use strict';
+const DAY=864e5;
+const D=s=>Date.parse(s+'T00:00:00Z');
+const START=D('2009-01-03'), END=D('2026-12-01'), FIRST_MKT=D('2009-10-05');
+
+/* ---------- historical series (approximate) ---------- */
+const PRICE=[
+['2009-10-05',0.00076],['2010-03-01',0.003],['2010-05-22',0.0041],['2010-07-13',0.05],['2010-08-15',0.07],['2010-11-06',0.29],['2010-12-15',0.24],
+['2011-02-09',1.0],['2011-04-30',3.5],['2011-06-08',31],['2011-06-20',15],['2011-08-01',11],['2011-10-15',3.8],['2011-11-20',2.3],
+['2012-01-10',6.5],['2012-03-01',5],['2012-08-15',11],['2012-11-28',12.3],['2013-01-30',20],['2013-03-31',93],['2013-04-10',230],['2013-04-16',70],
+['2013-07-01',90],['2013-10-01',130],['2013-11-01',205],['2013-11-29',1150],['2013-12-18',650],['2014-02-24',560],['2014-04-10',400],['2014-06-15',620],
+['2014-09-30',380],['2014-12-15',320],['2015-01-14',175],['2015-06-01',235],['2015-08-24',225],['2015-11-01',400],['2015-12-31',430],['2016-03-01',430],
+['2016-06-15',700],['2016-07-09',650],['2016-10-01',610],['2016-12-31',960],['2017-03-10',1250],['2017-05-25',2400],['2017-07-15',2000],['2017-09-01',4800],
+['2017-09-15',3200],['2017-10-20',6000],['2017-11-29',10000],['2017-12-17',19500],['2018-02-06',6900],['2018-03-15',8000],['2018-06-29',6000],['2018-08-15',6300],
+['2018-11-25',3800],['2018-12-15',3200],['2019-02-15',3600],['2019-04-02',4900],['2019-06-26',12800],['2019-09-24',8000],['2019-12-18',7100],['2020-02-14',10300],
+['2020-03-12',4800],['2020-05-11',8700],['2020-08-15',11800],['2020-10-21',13000],['2020-12-16',21500],['2021-01-08',40000],['2021-02-21',57000],['2021-03-13',61000],
+['2021-04-14',63500],['2021-05-19',37000],['2021-07-20',30000],['2021-09-07',51000],['2021-10-20',66000],['2021-11-10',68800],['2021-12-31',46300],['2022-01-24',36000],
+['2022-03-28',47000],['2022-05-12',28500],['2022-06-18',19000],['2022-08-15',24000],['2022-11-09',16800],['2022-11-21',15800],['2023-01-14',21000],['2023-03-14',24500],
+['2023-04-14',30500],['2023-09-01',26000],['2023-12-08',44000],['2024-01-11',46000],['2024-03-14',73000],['2024-04-20',64000],['2024-08-05',54000],['2024-11-11',88000],
+['2024-12-05',100000],['2025-01-20',106000],['2025-04-08',76000],['2025-05-22',111000],['2025-08-14',124000],['2025-10-06',126200],['2025-11-21',84500],['2025-12-01',86300],
+['2025-12-31',87500],['2026-01-14',96900],['2026-02-06',61000],['2026-03-01',65700],['2026-04-01',68000],['2026-05-11',81000],['2026-06-06',60900],['2026-07-01',60000],
+['2026-08-05',64600],['2026-08-28',80300],['2026-10-26',80300],['2026-12-01',80000]
+].map(([d,v])=>[D(d),Math.log(v)]);
+
+const HASH=[ // TH/s, others only
+['2009-01-03',5e-6],['2009-12-31',5e-5],['2010-07-01',1.3e-3],['2010-12-31',0.1],['2011-06-30',7],['2011-12-31',15],['2012-12-31',26],['2013-12-31',13000],
+['2014-12-31',3e5],['2015-12-31',7e5],['2016-12-31',2.2e6],['2017-12-31',1.8e7],['2018-12-31',4e7],['2019-12-31',1.1e8],['2020-12-31',1.5e8],['2021-07-15',6e7],
+['2021-12-31',2e8],['2022-12-31',2.5e8],['2023-12-31',4.8e8],['2024-12-31',7.5e8],['2025-12-31',1.15e9],['2026-12-01',1.05e9]
+].map(([d,v])=>[D(d),Math.log(v)]);
+
+const NODES=[
+['2009-01-03',0],['2009-01-12',1],['2009-06-01',6],['2009-12-31',40],['2010-12-31',250],['2011-12-31',1800],['2012-12-31',3500],['2013-12-31',6500],['2014-06-30',8500],
+['2014-12-31',7000],['2015-12-31',5600],['2016-12-31',5500],['2017-12-31',11000],['2018-12-31',10000],['2019-12-31',9500],['2020-12-31',10500],['2021-12-31',15000],
+['2022-12-31',16000],['2023-12-31',17500],['2024-12-31',20500],['2025-06-30',22000],['2026-02-23',25000],['2026-04-18',23400],['2026-12-01',24000]
+].map(([d,v])=>[D(d),v]);
+
+const TXD=[['2009-01-03',3],['2010-01-01',200],['2011-01-01',1000],['2012-01-01',8000],['2013-01-01',50000],['2014-01-01',60000],['2016-01-01',200000],['2017-12-17',400000],
+['2019-06-01',300000],['2021-04-14',300000],['2024-04-20',700000],['2026-12-01',500000]].map(([d,v])=>[D(d),Math.log(v)]);
+
+const HEIGHT=[['2009-01-03',0],['2010-12-29',100000],['2012-11-28',210000],['2016-07-09',420000],['2020-05-11',630000],['2024-04-20',840000],['2026-02-23',938027],['2026-12-01',978491]]
+.map(([d,v])=>[D(d),v]);
+
+function interp(a,t,log){
+  if(t<=a[0][0]) return log?Math.exp(a[0][1]):a[0][1];
+  for(let i=1;i<a.length;i++){ if(t<=a[i][0]){ const u=(t-a[i-1][0])/(a[i][0]-a[i-1][0]); const v=a[i-1][1]+(a[i][1]-a[i-1][1])*u; return log?Math.exp(v):v; } }
+  const v=a[a.length-1][1]; return log?Math.exp(v):v;
+}
+function priceAt(t){
+  if(t<FIRST_MKT) return 0;
+  const a=PRICE;
+  for(let i=1;i<a.length;i++){
+    if(t<=a[i][0]){
+      const u=(t-a[i-1][0])/(a[i][0]-a[i-1][0]);
+      let v=a[i-1][1]+(a[i][1]-a[i-1][1])*u;
+      const d=t/DAY, vol=t<D('2011-01-01')?0.02:0.04;
+      v+=vol*Math.sin(Math.PI*u)*(Math.sin(d*1.7)+0.7*Math.sin(d*0.53+2));
+      return Math.exp(v);
+    }
+  }
+  return Math.exp(a[a.length-1][1]);
+}
+const hashAt=t=>interp(HASH,t,true);
+const heightAt=t=>Math.floor(interp(HEIGHT,t,false));
+const realNodes=t=>Math.round(interp(NODES,t,false));
+const txPerDay=t=>interp(TXD,t,true);
+const reward=h=>50/Math.pow(2,Math.floor(h/210000));
+const vis=r=>r<=40?r:Math.round(40+Math.pow(r-40,0.58));
+function torShare(t){
+  const y=1970+t/(365.25*DAY);
+  if(y<2013) return 0;
+  if(y<2019) return 0.35*(y-2013)/6;
+  if(y<2022) return 0.35+0.15*(y-2019)/3;
+  return Math.min(0.65,0.5+0.15*(y-2022)/4.1);
+}
+const v6Share=t=>t<D('2013-06-01')?0:0.06;
+
+/* ---------- formatting ---------- */
+const nf0=new Intl.NumberFormat('en-US',{maximumFractionDigits:0});
+function usd(x){
+  if(!isFinite(x)) return '$0';
+  const a=Math.abs(x);
+  if(a>=1e12) return '$'+(x/1e12).toFixed(2)+'T';
+  if(a>=1e9) return '$'+(x/1e9).toFixed(2)+'B';
+  if(a>=1e7) return '$'+(x/1e6).toFixed(1)+'M';
+  if(a>=1000) return '$'+nf0.format(x);
+  if(a>=1) return '$'+x.toFixed(2);
+  if(a>=0.01) return '$'+x.toFixed(3);
+  return '$'+x.toFixed(5);
+}
+function btcf(x){ if(x>=1000) return nf0.format(x); if(x>=1) return x.toFixed(2); return x.toFixed(5); }
+function hashf(th){
+  let h=th*1e12; const u=['H/s','kH/s','MH/s','GH/s','TH/s','PH/s','EH/s','ZH/s']; let i=0;
+  while(h>=1000&&i<u.length-1){h/=1000;i++;}
+  return (h>=100?h.toFixed(0):h>=10?h.toFixed(1):h.toFixed(2))+' '+u[i];
+}
+const dfmt=t=>new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+const mfmt=t=>new Date(t).toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'});
+const $=id=>document.getElementById(id);
+
+/* ---------- content ---------- */
+const TIERS=[
+ {id:'cpu', name:'Laptop CPU', avail:'2009-01-03', cost:0, th:1e-7, w:0},
+ {id:'gpu', name:'GPU rig', avail:'2010-07-01', cost:350, th:3e-4, w:400},
+ {id:'fpga',name:'FPGA board', avail:'2011-06-01', cost:700, th:2e-3, w:30},
+ {id:'a1',  name:'First-generation ASIC', avail:'2013-01-15', cost:1300, th:0.066, w:620},
+ {id:'a2',  name:'28 nm ASIC', avail:'2014-12-01', cost:500, th:1.15, w:590},
+ {id:'a3',  name:'16 nm ASIC', avail:'2016-06-01', cost:1500, th:13.5, w:1300},
+ {id:'a4',  name:'7 nm ASIC', avail:'2020-05-01', cost:2500, th:95, w:3250},
+ {id:'a5',  name:'5 nm-class ASIC', avail:'2023-12-01', cost:3500, th:200, w:3500}
+].map(x=>({...x,at:D(x.avail)}));
+
+const ERAS=[
+ ['2009-01-03','The cypherpunk years'],['2011-01-01','First bubbles'],['2014-01-01','Gox fallout and the scaling fight'],
+ ['2017-01-01','Mania, then winter'],['2020-01-01','Institutions arrive'],['2022-01-01','Contagion and recovery'],['2024-01-01','ETFs, records, a long drawdown']
+].map(([d,n])=>[D(d),n]);
+
+// k: m milestone, h halving, x crash/hack, r rally, t protocol; p: pause on big events
+const EV=[
+ {d:'2009-01-12',k:'m',t:'First transaction',b:'Satoshi sends 10 BTC to Hal Finney in block 170. The network now has two nodes.'},
+ {d:'2009-10-05',k:'m',p:1,t:'Bitcoin gets a price',b:'New Liberty Standard sets an exchange rate of about 1,300 BTC to the dollar. Your coins are worth something now, and you can trade.'},
+ {d:'2010-05-22',k:'m',p:1,t:'Bitcoin Pizza Day',b:'A programmer pays 10,000 BTC for two pizzas, the first known real-world purchase.',special:'pizza'},
+ {d:'2010-07-18',k:'m',t:'Mt. Gox opens for Bitcoin',b:'A card-trading site becomes the first busy exchange. A Slashdot post a week earlier had already pushed the price up tenfold.'},
+ {d:'2010-08-15',k:'t',t:'The 184 billion BTC bug',b:'An overflow bug mints 184 billion coins in one block. Developers patch it and the chain rolls back within hours.'},
+ {d:'2010-12-12',k:'m',t:'Satoshi signs off',b:'Satoshi posts publicly for the last time. Development passes to volunteers.'},
+ {d:'2011-02-09',k:'r',t:'Parity with the dollar',b:'One bitcoin reaches $1.00.'},
+ {d:'2011-06-08',k:'r',t:'First bubble',b:'Price touches about $31, then falls by half within two weeks.'},
+ {d:'2011-06-19',k:'x',t:'Mt. Gox breach',b:'An intruder dumps coins on Mt. Gox and its price briefly shows pennies.'},
+ {d:'2012-11-28',k:'h',p:1,t:'First halving',b:'Block 210,000. The block reward drops from 50 to 25 BTC.'},
+ {d:'2013-03-12',k:'t',t:'Six-hour chain split',b:'A database quirk splits versions 0.7 and 0.8 of the software. Miners agree to drop back to the older chain.'},
+ {d:'2013-03-25',k:'r',t:'Cyprus bailout',b:'Bank deposits in Cyprus are frozen and bitcoin demand jumps.'},
+ {d:'2013-10-01',k:'x',t:'Silk Road shut down',b:'US agents seize the darknet marketplace and its coins. The price dips and recovers.'},
+ {d:'2013-11-29',k:'r',t:'Past $1,000',b:'One bitcoin is worth more than an ounce of gold for the first time.'},
+ {d:'2014-02-24',k:'x',p:1,t:'Mt. Gox halts withdrawals',b:'The largest exchange freezes customer funds. About 850,000 BTC turn out to be missing, and the company files for bankruptcy days later.'},
+ {d:'2015-08-01',k:'t',t:'The block size war',b:'Rival software, Bitcoin XT and later Classic, push to raise the 1 MB block limit. Node operators choose sides.'},
+ {d:'2016-07-09',k:'h',p:1,t:'Second halving',b:'Block 420,000. The reward drops from 25 to 12.5 BTC.'},
+ {d:'2016-08-02',k:'x',t:'Bitfinex hack',b:'About 120,000 BTC are stolen from the Bitfinex exchange.'},
+ {d:'2017-08-01',k:'t',t:'Bitcoin Cash splits off',b:'Supporters of larger blocks fork the chain. Nodes running Bitcoin Core stay on the original.'},
+ {d:'2017-08-24',k:'t',t:'SegWit activates',b:'Segregated Witness fixes transaction malleability and paves the way for the Lightning Network.'},
+ {d:'2017-12-17',k:'r',p:1,t:'Near $20,000',b:'The price peaks just under $20,000 as futures launch on the CME. The year ends with a long slide.'},
+ {d:'2018-12-15',k:'x',t:'Winter bottom',b:'About $3,200, down more than 80% from the peak. Nodes keep relaying blocks.'},
+ {d:'2020-03-12',k:'x',t:'Black Thursday',b:'A global sell-off pushes the price to roughly $4,000 in a day. It recovers within weeks.'},
+ {d:'2020-05-11',k:'h',p:1,t:'Third halving',b:'Block 630,000. The reward drops from 12.5 to 6.25 BTC.'},
+ {d:'2020-10-21',k:'m',t:'PayPal adds bitcoin',b:'US customers can buy and hold bitcoin in PayPal.'},
+ {d:'2020-12-16',k:'r',t:'New all-time high',b:'The price passes the 2017 peak for the first time.'},
+ {d:'2021-02-08',k:'m',t:'Tesla buys $1.5 billion',b:'A public company puts bitcoin on its balance sheet.'},
+ {d:'2021-04-14',k:'r',t:'Coinbase lists',b:'Coinbase goes public while the price tops $60,000.'},
+ {d:'2021-05-21',k:'x',p:1,t:'China cracks down on mining',b:'Hash rate falls by about half over the following weeks, then recovers elsewhere.'},
+ {d:'2021-09-07',k:'m',t:'El Salvador adopts bitcoin',b:'The first country to make bitcoin legal tender.'},
+ {d:'2021-11-10',k:'r',t:'$69,000 all-time high',b:'A peak that stands for more than two years.'},
+ {d:'2021-11-14',k:'t',t:'Taproot activates',b:'The largest protocol upgrade since SegWit improves privacy and scripting.'},
+ {d:'2022-05-12',k:'x',t:'Terra collapses',b:'A leading stablecoin unravels and drags the market down.'},
+ {d:'2022-11-11',k:'x',p:1,t:'FTX files for bankruptcy',b:'Another exchange fails with customer funds missing. Price falls to about $15,800.'},
+ {d:'2024-01-11',k:'m',p:1,t:'Spot ETFs begin trading',b:'US regulators allow funds that hold bitcoin directly to list on stock exchanges.'},
+ {d:'2024-03-14',k:'r',t:'New record near $73,000',b:'ETF buying pushes price past the 2021 peak.'},
+ {d:'2024-04-20',k:'h',p:1,t:'Fourth halving',b:'Block 840,000. The reward drops from 6.25 to 3.125 BTC.'},
+ {d:'2024-12-05',k:'r',p:1,t:'$100,000',b:'Bitcoin crosses six figures.'},
+ {d:'2025-10-06',k:'r',p:1,t:'Record near $126,000',b:'The all-time high so far.'},
+ {d:'2025-10-10',k:'x',t:'Record liquidations',b:'A wave of leveraged positions is wiped out across crypto markets. The price starts a long slide.'},
+ {d:'2026-02-06',k:'x',t:'Back to $60,000',b:'Price touches the lowest level since October 2024.'},
+ {d:'2026-02-23',k:'m',t:'About 25,000 nodes',b:'Bitnodes counts roughly 25,000 reachable nodes, around two thirds of them hidden behind Tor.'},
+ {d:'2026-06-06',k:'x',t:'Second test of $60,000',b:'Another low in the $60,000 area, with a lot of institutional selling.'}
+].map(e=>({...e,at:D(e.d)}));
+
+const BADGES=[
+ ['first','First block','Mine a block.'],
+ ['node2','Peer to peer','Run a second node.'],
+ ['node10','Ten nodes','Run ten nodes.'],
+ ['pizza','Pizza Day','Spend 10,000 BTC on pizza.'],
+ ['asic','ASIC era','Buy your first ASIC.'],
+ ['sold','Cash out','Sell some bitcoin.'],
+ ['hodl','Diamond hands','Hold 1+ BTC through the 2018 low.'],
+ ['halv','Four halvings','Reach April 2024.'],
+ ['mil','Millionaire','Reach $1 million net worth.']
+];
+
+/* ---------- state ---------- */
+let S;
+function fresh(mode){
+  mode=mode||'classic';
+  const hw={}; TIERS.forEach(x=>hw[x.id]=0); hw.cpu=mode==='classic'?1:0;
+  const t=mode==='late'?D('2013-01-01'):START;
+  let ei=0; while(ei<EV.length&&EV[ei].at<=t) ei++;
+  return {mode,started:false,t,speed:1,playing:false,cash:mode==='late'?3000:1000,btc:0,hw,own:1,mined:0,minedAll:0,blocksExp:0,sold:0,ei,hist:[],lastHist:t,badges:{},log:[],autoPause:true,done:false};
+}
+
+
+function mining(t){
+  const price=priceAt(t), net=hashAt(t), rw=reward(heightAt(t));
+  const orph=0.045/(1+0.6*S.own);
+  let H=0,cost=0; const run={};
+  for(const T of TIERS){
+    const n=S.hw[T.id]; if(!n){run[T.id]=null;continue;}
+    const ucost=T.w*0.00192;
+    const urev=T.th/(net+T.th)*144*rw*(1-orph)*price;
+    const on=T.w===0||((urev>ucost)&&(S.cash>0.5||S.btc>0));
+    run[T.id]=on;
+    if(on){H+=n*T.th; cost+=n*ucost;}
+  }
+  const share=H/(net+H);
+  const btcDay=share*144*rw*(1-orph);
+  return {price,net,rw,orph,H,cost,share,btcDay,run};
+}
+const networth=t=>S.cash+S.btc*priceAt(t);
+
+/* ---------- network graph ---------- */
+const cv=$('cv'), ctx=cv.getContext('2d');
+const RM=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+let W=300,H=300,DPR=1;
+let nodes=[],edges=[],ghosts=[],waves=[],txs=[],pops=[],pulses=[],nid=0,selected=null;
+const cam={x:0,y:0,s:1};
+
+function pickType(t){
+  const r=Math.random(), tor=torShare(t), v6=v6Share(t);
+  return r<tor?'tor':r<tor+v6?'v6':'v4';
+}
+function link(a,b){
+  if(a===b||a.adj.includes(b)) return;
+  a.adj.push(b); b.adj.push(a); edges.push([a,b]);
+}
+function addNode(own,t){
+  const n={id:nid++,own,type:own?'own':pickType(t),x:0,y:0,vx:0,vy:0,adj:[],born:RM?-1e9:performance.now(),bornT:t,sc:0};
+  if(nodes.length){
+    const peers=new Set(); const k=Math.min(8,nodes.length);
+    let guard=0; while(peers.size<k&&guard++<60) peers.add(nodes[(Math.random()*nodes.length)|0]);
+    const first=[...peers][0];
+    n.x=first.x+(Math.random()-.5)*24; n.y=first.y+(Math.random()-.5)*24;
+    peers.forEach(p=>link(n,p));
+  }
+  nodes.push(n);
+  return n;
+}
+function removeNode(n){
+  const i=nodes.indexOf(n); if(i<0) return;
+  nodes.splice(i,1);
+  ghosts.push({x:n.x,y:n.y,a:1,type:n.type});
+  edges=edges.filter(e=>e[0]!==n&&e[1]!==n);
+  for(const p of n.adj){
+    p.adj=p.adj.filter(q=>q!==n);
+  }
+  for(const p of n.adj){
+    let g=0;
+    while(p.adj.length<3&&nodes.length>4&&g++<20){
+      link(p,nodes[(Math.random()*nodes.length)|0]);
+    }
+  }
+  if(selected===n){selected=null;$('nodeinfo').style.display='none';}
+}
+function syncNodes(t){
+  const target=vis(realNodes(t));
+  const others=nodes.filter(n=>!n.own);
+  const cur=others.length;
+  if(cur<target){ for(let i=0;i<Math.min(target-cur,5);i++) addNode(false,t); }
+  else if(cur>target){
+    for(let i=0;i<Math.min(cur-target,3);i++){
+      const pool=nodes.filter(n=>!n.own);
+      if(pool.length) removeNode(pool[(Math.random()*pool.length)|0]);
+    }
+  }
+}
+function physics(){
+  const n=nodes.length; if(!n) return;
+  for(const a of nodes){a.fx=0;a.fy=0;}
+  for(let i=0;i<n;i++){
+    const a=nodes[i];
+    for(let j=i+1;j<n;j++){
+      const b=nodes[j]; let dx=a.x-b.x, dy=a.y-b.y; const d2=dx*dx+dy*dy+0.5;
+      if(d2>70000) continue;
+      const d=Math.sqrt(d2), f=15/d; dx/=d; dy/=d;
+      a.fx+=dx*f;a.fy+=dy*f;b.fx-=dx*f;b.fy-=dy*f;
+    }
+  }
+  for(const [a,b] of edges){
+    const dx=b.x-a.x, dy=b.y-a.y, d=Math.sqrt(dx*dx+dy*dy)+0.01, f=(d-26)*0.035/d;
+    a.fx+=dx*f;a.fy+=dy*f;b.fx-=dx*f;b.fy-=dy*f;
+  }
+  for(const a of nodes){
+    a.fx-=a.x*0.004; a.fy-=a.y*0.004;
+    a.vx=(a.vx+a.fx)*0.82; a.vy=(a.vy+a.fy)*0.82;
+    const sp=Math.hypot(a.vx,a.vy); if(sp>5){a.vx*=5/sp;a.vy*=5/sp;}
+    a.x+=a.vx; a.y+=a.vy;
+  }
+}
+function fitCam(){
+  const n=nodes.length; if(!n) return;
+  let cx=0,cy=0; for(const a of nodes){cx+=a.x;cy+=a.y;} cx/=n; cy/=n;
+  const ds=nodes.map(a=>Math.hypot(a.x-cx,a.y-cy)).sort((p,q)=>p-q);
+  const r=Math.max(34,ds[Math.min(n-1,Math.floor(n*0.96))]*1.1);
+  const ts=Math.min(W,H-80)*0.5/r;
+  cam.x+=(cx-cam.x)*0.08; cam.y+=(cy-cam.y)*0.08; cam.s+=(ts-cam.s)*0.05;
+}
+const sx=x=>(x-cam.x)*cam.s+W/2, sy=y=>(y-cam.y)*cam.s+H/2+14;
+const COL={v4:'124,200,244',v6:'143,227,189',tor:'183,160,255',own:'247,147,26'};
+
+function startWave(origin,kind){
+  const hops=new Map(), par=new Map(); hops.set(origin,0); const q=[origin]; let mx=0;
+  for(let i=0;i<q.length;i++){ const u=q[i], h=hops.get(u); for(const v of u.adj){ if(!hops.has(v)){hops.set(v,h+1);par.set(v,u);q.push(v);mx=Math.max(mx,h+1);} } }
+  if(!RM){waves.push({t0:performance.now(),hops,par,mx,kind,origin});
+  if(waves.length>4) waves.shift();}
+  return mx;
+}
+const HOP=120, DUR=800;
+function pulseAll(color){
+  if(!nodes.length) return;
+  startWave(nodes[(Math.random()*nodes.length)|0],color);
+}
+
+let lastWave=0, txAcc=0, avgHops=0;
+function draw(now){
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.clearRect(0,0,W,H);
+  // edges
+  ctx.lineWidth=0.6; ctx.strokeStyle='rgba(150,175,200,0.11)';
+  ctx.beginPath();
+  for(const [a,b] of edges){ctx.moveTo(sx(a.x),sy(a.y));ctx.lineTo(sx(b.x),sy(b.y));}
+  ctx.stroke();
+  // wave edges + glow
+  ctx.globalCompositeOperation='lighter';
+  waves=waves.filter(w=>now-w.t0<w.mx*HOP+DUR+50);
+  for(const w of waves){
+    const rgb=w.kind==='mine'?'247,147,26':w.kind==='gold'?'255,211,122':w.kind==='bad'?'255,107,107':'230,240,250';
+    for(const [n,h] of w.hops){
+      const t=now-w.t0-h*HOP; if(t<0||t>DUR) continue;
+      const k=1-t/DUR;
+      const p=w.par.get(n);
+      if(p){ctx.strokeStyle='rgba('+rgb+','+(0.45*k).toFixed(3)+')';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(sx(p.x),sy(p.y));ctx.lineTo(sx(n.x),sy(n.y));ctx.stroke();}
+      const g=ctx.createRadialGradient(sx(n.x),sy(n.y),0,sx(n.x),sy(n.y),10);
+      g.addColorStop(0,'rgba('+rgb+','+(0.6*k).toFixed(3)+')');g.addColorStop(1,'rgba('+rgb+',0)');
+      ctx.fillStyle=g;ctx.beginPath();ctx.arc(sx(n.x),sy(n.y),10,0,6.283);ctx.fill();
+    }
+  }
+  // transactions
+  ctx.fillStyle='rgba(255,255,255,0.8)';
+  txs=txs.filter(x=>now-x.t0<x.d);
+  for(const x of txs){
+    const u=(now-x.t0)/x.d, px=x.a.x+(x.b.x-x.a.x)*u, py=x.a.y+(x.b.y-x.a.y)*u;
+    ctx.globalAlpha=0.85*Math.sin(Math.PI*u);
+    ctx.beginPath();ctx.arc(sx(px),sy(py),1.2,0,6.283);ctx.fill();
+  }
+  ctx.globalAlpha=1;
+  ctx.globalCompositeOperation='source-over';
+  // ghosts
+  for(const g of ghosts){g.a-=0.04; ctx.fillStyle='rgba('+COL[g.type]+','+Math.max(0,g.a*0.5)+')';ctx.beginPath();ctx.arc(sx(g.x),sy(g.y),3*g.a+1,0,6.283);ctx.fill();}
+  ghosts=ghosts.filter(g=>g.a>0);
+  // nodes
+  for(const n of nodes){
+    n.sc=Math.max(0,Math.min(1,(now-n.born)/500));
+    const e=1-Math.pow(1-n.sc,3);
+    const r=(n.own?4.2:2.8)*e*Math.min(1.5,Math.max(0.8,cam.s*0.9+0.2));
+    if(n.sc<1){ctx.strokeStyle='rgba('+COL[n.type]+','+(0.6*(1-n.sc))+')';ctx.lineWidth=1;ctx.beginPath();ctx.arc(sx(n.x),sy(n.y),r+14*n.sc,0,6.283);ctx.stroke();}
+    ctx.fillStyle='rgb('+COL[n.type]+')';
+    ctx.beginPath();ctx.arc(sx(n.x),sy(n.y),Math.max(0.1,r),0,6.283);ctx.fill();
+    if(n.type==='tor'){ctx.strokeStyle='rgba(183,160,255,0.45)';ctx.lineWidth=0.8;ctx.beginPath();ctx.arc(sx(n.x),sy(n.y),r+2.2,0,6.283);ctx.stroke();}
+    if(n.own){ctx.strokeStyle='rgba(247,147,26,0.45)';ctx.lineWidth=1;ctx.beginPath();ctx.arc(sx(n.x),sy(n.y),r+3.5,0,6.283);ctx.stroke();}
+  }
+  if(selected){ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.beginPath();ctx.arc(sx(selected.x),sy(selected.y),9,0,6.283);ctx.stroke();}
+  // pops
+  pops=pops.filter(p=>now-p.t0<1600);
+  ctx.font='600 12px JetBrains Mono, monospace';ctx.textAlign='center';
+  for(const p of pops){const u=(now-p.t0)/1600;ctx.fillStyle='rgba('+(p.bad?'255,107,107':'247,147,26')+','+(1-u)+')';ctx.fillText(p.txt,sx(p.n.x),sy(p.n.y)-12-u*22);}
+}
+
+/* ---------- game logic ---------- */
+function toast(ev){
+  const b=$('banner'); b.className='on '+ev.k;
+  $('b-d').textContent=dfmt(ev.at);$('b-t').textContent=ev.t;$('b-b').textContent=ev.b;
+  clearTimeout(toast.h); toast.h=setTimeout(()=>{b.classList.remove('on');},ev.p?7000:5500);
+}
+function addLog(ev){
+  S.log.unshift(ev);
+  const li=document.createElement('li'); li.className=ev.k;
+  li.innerHTML='<div class="ld"></div><div class="lt"></div><div class="lb"></div>';
+  li.children[0].textContent=dfmt(ev.at);li.children[1].textContent=ev.t;li.children[2].textContent=ev.b;
+  $('log').prepend(li);
+}
+function award(id){
+  if(S.badges[id]) return; S.badges[id]=1; renderBadges();
+  const b=BADGES.find(x=>x[0]===id); say('Badge: '+b[1]);
+}
+function say(m){const el=$('msg');el.textContent=m;clearTimeout(say.h);say.h=setTimeout(()=>{el.textContent='';},4000);}
+
+function fire(ev){
+  addLog(ev);
+  const kind=ev.k;
+  if(kind==='h'||kind==='r') pulseAll('gold'); else if(kind==='x') pulseAll('bad'); else pulseAll('w');
+  if(ev.d==='2018-12-15'&&S.btc>=1) award('hodl');
+  if(ev.d==='2024-04-20') award('halv');
+  if(ev.special==='pizza'){
+    S.playing=false;syncPlay();
+    const can=S.btc>=10000;
+    showModal({date:dfmt(ev.at),title:ev.t,body:ev.b+(can?' You hold enough to join in.':' You do not hold 10,000 BTC, so you watch from the sidelines.'),
+      actions:can?[{label:'Buy two pizzas (10,000 BTC)',fn:()=>{S.btc-=10000;award('pizza');say('Pizza ordered. Enjoy.');resume();}},{label:'Keep my coins',primary:1,fn:resume}]:[{label:'Continue',primary:1,fn:resume}]});
+    return;
+  }
+  if(ev.p&&S.autoPause){
+    S.playing=false;syncPlay();
+    showModal({date:dfmt(ev.at),title:ev.t,body:ev.b,actions:[{label:'Continue',primary:1,fn:resume}]});
+  } else toast(ev);
+}
+function resume(){hideModal();S.playing=true;syncPlay();}
+
+function tick(d){
+  const t=S.t, m=mining(t);
+  S.btc+=m.btcDay*d; S.mined+=m.btcDay*d; S.minedAll+=m.btcDay*d; S.blocksExp+=m.share*144*d*(1-m.orph);
+  S.cash+=150/30*d - m.cost*d - 4/30*S.own*d;
+  if(S.cash<0){
+    if(m.price>0&&S.btc>0){const need=-S.cash,sell=Math.min(S.btc,need/m.price/0.995);S.btc-=sell;S.cash+=sell*m.price*0.995;}
+    if(S.cash<0) S.cash=0;
+  }
+  if(S.blocksExp>=1) award('first');
+  if(networth(t)>=1e6) award('mil');
+}
+function advance(days){
+  while(days>0&&S.playing){
+    const st=Math.min(days,2);
+    tick(st); S.t+=st*DAY; days-=st;
+    if(S.t-S.lastHist>=5*DAY){S.lastHist=S.t;{const pp=priceAt(S.t);S.hist.push([S.t,pp,networth(S.t),S.cash,S.btc*pp]);}}
+    while(S.ei<EV.length&&EV[S.ei].at<=S.t){const ev=EV[S.ei++];fire(ev);}
+    if(S.t>=END){S.t=END;finish();return;}
+  }
+}
+function finish(){
+  S.playing=false;S.done=true;syncPlay();
+  const p=priceAt(END), nw=networth(END);
+  const rank=nw<5000?'Spectator':nw<100000?'Hobbyist':nw<1e6?'Early adopter':nw<1e8?'Whale':'Satoshi-tier';
+  showModal({date:dfmt(END),title:'Today: '+rank,body:'Seventeen years after block 0, the network you grew has about '+nf0.format(realNodes(END))+' reachable nodes.',
+   summary:[['Net worth',usd(nw)],['Cash',usd(S.cash)],['Bitcoin held',btcf(S.btc)+' BTC'],['Mined in total',btcf(S.minedAll)+' BTC'],['Never sold would be',usd(S.minedAll*p)],['Nodes you ran',String(S.own)],['Blocks you found (est.)',nf0.format(S.blocksExp)]],
+   actions:[{label:'Play again',primary:1,fn:()=>reset('classic')},{label:'Start in 2013',fn:()=>reset('late')},{label:'Hard mode',fn:()=>reset('hard')}]});
+  clearSave();
+}
+
+/* ---------- modal ---------- */
+function showModal(o){
+  clearTimeout(toast.h); $('banner').classList.remove('on');
+  const c=$('card'); c.innerHTML='';
+  const mk=(tag,txt,cls,id)=>{const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;if(id)e.id=id;c.appendChild(e);return e;};
+  mk('div',o.date,'cd'); mk('h2',o.title,null,'m-title'); mk('p',o.body);
+  if(o.summary){const s=mk('div',null,'sum');o.summary.forEach(([a,b])=>{const x=document.createElement('span');x.textContent=a;const y=document.createElement('span');y.textContent=b;s.append(x,y);});}
+  if(o.intro){const l=mk('p',o.intro);}
+  const bs=mk('div',null,'btns');
+  o.actions.forEach(a=>{const b=document.createElement('button');b.type='button';b.className='btn'+(a.primary?' primary':'');b.textContent=a.label;b.onclick=a.fn;bs.appendChild(b);});
+  $('modal').classList.add('on');
+  const f=bs.querySelector('.primary')||bs.firstChild; if(f) f.focus();
+}
+function hideModal(){$('modal').classList.remove('on');}
+
+/* ---------- UI build ---------- */
+function buildHW(){
+  const box=$('hw');
+  TIERS.forEach(T=>{
+    const r=document.createElement('div'); r.className='row'; r.id='hw-'+T.id;
+    r.innerHTML='<div><div class="n"><span class="nm"></span><span class="pill"></span></div><div class="s"></div></div><div><button class="btn" type="button" data-hw="'+T.id+'"></button></div>';
+    r.querySelector('.nm').textContent=T.name;
+    box.appendChild(r);
+  });
+}
+function renderBadges(){
+  const el=$('badges'); el.innerHTML='';
+  BADGES.forEach(([id,n,d])=>{const e=document.createElement('div');e.className='bdg'+(S.badges[id]?' got':'');e.innerHTML='<b></b><span></span>';e.children[0].textContent=n;e.children[1].textContent=d;el.appendChild(e);});
+}
+function ui(){
+  const t=S.t, m=mining(t), price=m.price, h=heightAt(t), rw=m.rw;
+  $('date').textContent=dfmt(t);
+  $('c-price').textContent=price>0?usd(price):'no market';
+  $('c-height').textContent=nf0.format(h);
+  $('c-nodes').textContent=nf0.format(realNodes(t)+S.own);
+  $('c-reward').textContent=rw+' BTC';
+  let era=ERAS[0][1]; for(const e of ERAS) if(t>=e[0]) era=e[1];
+  $('era-t').textContent=era; $('era-y').textContent=new Date(t).getUTCFullYear();
+  $('lg6').style.display=t>=D('2013-06-01')?'':'none'; $('lgT').style.display=t>=D('2013-01-01')?'':'none';
+  // mine
+  $('m-net').textContent=hashf(m.net); $('m-hash').textContent=hashf(m.H);
+  $('m-share').textContent=(m.share*100).toFixed(m.share<0.01?3:1)+'%';
+  $('m-day').textContent=btcf(m.btcDay)+' BTC'; $('m-pow').textContent=usd(m.cost);
+  $('m-orph').textContent=(m.orph*100).toFixed(1)+'%';
+  $('m-blocks').textContent=nf0.format(S.blocksExp);
+  $('m-ret').textContent=((2016-(h%2016))/144).toFixed(1)+' days';
+  const nextH=(Math.floor(h/210000)+1)*210000;
+  $('m-note').textContent='Next halving at block '+nf0.format(nextH)+(nextH<=840000?'':' (around April 2028)')+'. Difficulty retargets every 2,016 blocks (about two weeks) to follow the network hash rate. Rigs that cost more in power than they earn switch themselves off.';
+  let locked=0;
+  TIERS.forEach(T=>{
+    const r=$('hw-'+T.id), n=S.hw[T.id], avail=t>=T.at;
+    let show=avail; if(!avail&&locked<2){show=true;locked++;}
+    r.style.display=show?'':'none'; r.classList.toggle('lock',!avail);
+    const run=m.run[T.id];
+    const pill=r.querySelector('.pill');
+    if(n){pill.style.display='';pill.className='pill '+(run?'run':'idle');pill.textContent=n+'× '+(run?'running':'idle');} else pill.style.display='none';
+    r.querySelector('.s').textContent=(avail?'':'Unlocks '+mfmt(T.at)+' · ')+hashf(T.th)+' · '+(T.w?T.w+' W':'free power');
+    const b=r.querySelector('button');
+    if(T.id==='cpu'){b.style.display='none';}
+    else{b.textContent=avail?'Buy '+usd(T.cost):'Locked';b.disabled=!avail||S.cash<T.cost;}
+  });
+  // net
+  const real=realNodes(t);
+  $('n-real').textContent=nf0.format(real); $('n-own').textContent=S.own;
+  const dg=nodes.length?edges.length*2/nodes.length:0;
+  $('n-peers').textContent=dg.toFixed(1); $('n-tor').textContent=Math.round(torShare(t)*100)+'%';
+  $('n-hops').textContent=avgHops||'-'; $('n-cost').textContent=usd(4*S.own);
+  $('addNode').disabled=S.cash<25;
+  // wallet
+  $('w-cash').textContent=usd(S.cash); $('w-btc').textContent=btcf(S.btc)+' BTC';
+  $('w-price').textContent=price>0?usd(price):'no market'; $('w-nw').textContent=usd(networth(t)); $('w-hodl').textContent=usd(S.minedAll*price);
+  const trade=price>0;
+  document.querySelectorAll('[data-buy]').forEach(b=>{b.disabled=!trade||S.cash<1;});
+  document.querySelectorAll('[data-sell]').forEach(b=>{b.disabled=!trade||S.btc<=0;});
+}
+
+/* ---------- actions ---------- */
+function buyBtc(usdAmt){
+  const p=priceAt(S.t); if(p<=0) return;
+  const amt=Math.min(usdAmt,S.cash); if(amt<=0) return;
+  S.cash-=amt; const got=amt*0.995/p; S.btc+=got; say('Bought '+btcf(got)+' BTC at '+usd(p));
+}
+function sellBtc(frac){
+  const p=priceAt(S.t); if(p<=0||S.btc<=0) return;
+  const q=S.btc*frac; S.btc-=q; const g=q*p*0.995; S.cash+=g; S.sold+=q; award('sold'); say('Sold '+btcf(q)+' BTC for '+usd(g));
+}
+function buyHW(id){
+  const T=TIERS.find(x=>x.id===id); if(!T||S.t<T.at||S.cash<T.cost) return;
+  S.cash-=T.cost; S.hw[id]++; if(id.startsWith('a')) award('asic');
+}
+function runNode(){
+  if(S.cash<25) return; S.cash-=25; S.own++; const n=addNode(true,S.t);
+  if(S.own>=2) award('node2'); if(S.own>=10) award('node10');
+  avgHops=startWave(n,'w');
+}
+
+/* ---------- charts ---------- */
+function histNow(){const p=priceAt(S.t);return S.hist.concat([[S.t,p,networth(S.t),S.cash,S.btc*p]]);}
+function drawChart(id,defs,marks){
+  const c=$(id); const w=c.clientWidth,h=c.clientHeight; if(!w) return;
+  if(c.width!==Math.round(w*DPR)||c.height!==Math.round(h*DPR)){c.width=Math.round(w*DPR);c.height=Math.round(h*DPR);}
+  const g=c.getContext('2d'); g.setTransform(DPR,0,0,DPR,0,0); g.clearRect(0,0,w,h);
+  const pl=34,pr=8,pt=8,pb=14, hist=histNow();
+  let mx=1e5; for(const q of hist) for(const d of defs) mx=Math.max(mx,q[d[0]]);
+  const lo=-3, hi=Math.ceil(Math.log10(mx));
+  const X=t=>pl+(t-START)/(END-START)*(w-pl-pr), Y=v=>pt+(1-(Math.log10(Math.max(v,1e-3))-lo)/(hi-lo))*(h-pt-pb);
+  const lab=e=>e<0?'$'+Math.pow(10,e):e>=9?'$'+Math.pow(10,e-9)+'B':e>=6?'$'+Math.pow(10,e-6)+'M':e>=3?'$'+Math.pow(10,e-3)+'k':'$'+Math.pow(10,e);
+  g.font='10px JetBrains Mono, monospace'; g.textAlign='right'; g.fillStyle='#8b9db0'; g.strokeStyle='#233140'; g.lineWidth=1;
+  for(let e=lo;e<=hi;e+=(hi-lo>8?3:2)){const y=Y(Math.pow(10,e));g.beginPath();g.moveTo(pl,y);g.lineTo(w-pr,y);g.stroke();g.fillText(lab(e),pl-4,y+3);}
+  g.textAlign='center'; for(let y=2010;y<=2026;y+=4){g.fillText(String(y),X(D(y+'-01-01')),h-2);}
+  if(marks){g.fillStyle='rgba(247,147,26,.6)'; for(const e of EV){ if(e.k==='h'&&e.at<=S.t) g.fillRect(X(e.at)-0.5,pt,1,h-pt-pb); }}
+  for(const [idx,col,wd] of defs){
+    g.strokeStyle=col;g.lineWidth=wd;g.beginPath();let st=false;
+    for(const q of hist){if(!(q[idx]>0)){st=false;continue;}const x=X(q[0]),y=Y(q[idx]);if(!st){g.moveTo(x,y);st=true;}else g.lineTo(x,y);}
+    g.stroke();
+    const q=hist[hist.length-1]; if(q[idx]>0){g.fillStyle=col;g.beginPath();g.arc(X(q[0]),Y(q[idx]),3,0,6.283);g.fill();}
+  }
+}
+function drawCharts(){
+  drawChart('chart',[[1,'#f7931a',1.6],[2,'#e8eef5',1.2]],true);
+  drawChart('chart2',[[3,'#7cc8f4',1.4],[4,'#f7931a',1.4]],false);
+}
+
+/* ---------- save / load ---------- */
+const KEY='genesis-block-v1';
+function save(){
+  if(!S||S.done||!S.started) return;
+  try{localStorage.setItem(KEY,JSON.stringify({mode:S.mode,t:S.t,cash:S.cash,btc:S.btc,hw:S.hw,own:S.own,mined:S.mined,minedAll:S.minedAll,blocksExp:S.blocksExp,sold:S.sold,ei:S.ei,hist:S.hist,lastHist:S.lastHist,badges:S.badges,autoPause:S.autoPause}));}catch(e){}
+}
+function validateSave(o){/* FalconHub v2.1: type/range-check loaded save fields; safe defaults win, valid old saves pass through unchanged */
+  if(!o||typeof o!=='object'||Array.isArray(o))return null;
+  const num=(v,d,lo,hi)=>typeof v==='number'&&isFinite(v)?Math.min(hi,Math.max(lo,v)):d;
+  const mode=['classic','late','hard'].includes(o.mode)?o.mode:'classic';
+  const base=fresh(mode);
+  const hw={};TIERS.forEach(T=>{hw[T.id]=Math.floor(num(o.hw&&typeof o.hw==='object'?o.hw[T.id]:undefined,base.hw[T.id],0,1e6));});
+  const badges={};if(o.badges&&typeof o.badges==='object'&&!Array.isArray(o.badges))BADGES.forEach(([id])=>{if(o.badges[id])badges[id]=true;});
+  const hist=Array.isArray(o.hist)?o.hist.filter(r=>Array.isArray(r)&&r.length>=5&&r.slice(0,5).every(v=>typeof v==='number'&&isFinite(v))).slice(-10000):[];
+  return {mode,t:num(o.t,base.t,START,END),cash:num(o.cash,base.cash,0,1e15),btc:num(o.btc,0,0,21e6),hw,
+    own:Math.floor(num(o.own,1,1,5000)),mined:num(o.mined,0,0,21e6),minedAll:num(o.minedAll,0,0,21e6),
+    blocksExp:num(o.blocksExp,0,0,1e9),sold:num(o.sold,0,0,21e6),ei:Math.floor(num(o.ei,base.ei,0,EV.length)),
+    hist,lastHist:num(o.lastHist,base.t,START,END),badges,
+    autoPause:typeof o.autoPause==='boolean'?o.autoPause:true};
+}
+window.__fhValidateSave=validateSave;
+function loadSave(){try{const j=localStorage.getItem(KEY);return j?validateSave(JSON.parse(j)):null;}catch(e){return null;}}
+function clearSave(){try{localStorage.removeItem(KEY);}catch(e){}}
+
+/* ---------- wiring ---------- */
+function syncPlay(){
+  $('play-t').textContent=S.playing?'Pause':(S.t>START?'Resume':'Play');
+  $('ico').innerHTML=S.playing?'<path d="M2 1h3v10H2zM7 1h3v10H7z" fill="currentColor"/>':'<path d="M2 1l9 5-9 5z" fill="currentColor"/>';
+}
+function setTab(id){
+  document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===id)));
+  document.querySelectorAll('.pn').forEach(p=>p.classList.toggle('on',p.id==='pn-'+id));
+  if(id==='tl') drawCharts();
+}
+const GENESIS={at:START,k:'m',t:'Genesis block',b:'Satoshi mines block 0 with 50 BTC. A newspaper headline about a second UK bank bailout is embedded in it.',d:'2009-01-03'};
+function rebuildLog(){
+  $('log').innerHTML=''; S.log=[]; addLog(GENESIS);
+  for(let i=0;i<S.ei;i++) addLog(EV[i]);
+}
+function buildWorld(mode){
+  S=fresh(mode); nodes=[];edges=[];ghosts=[];waves=[];txs=[];pops=[];selected=null;nid=0;cam.x=cam.y=0;cam.s=1;
+  $('nodeinfo').style.display='none';
+  renderBadges(); rebuildLog();
+  // invariant: the origin node is "own", so syncNodes (which only prunes non-own nodes) never removes it.
+  const n=addNode(true,S.t); n.x=0;n.y=0;
+  if(mode==='late'){for(let i=0;i<200;i++) syncNodes(S.t); nodes.forEach(x=>{x.born=-1e9;}); for(let i=0;i<150;i++) physics();}
+  S.hist.push([S.t,priceAt(S.t),networth(S.t),S.cash,0]);
+  syncPlay(); ui();
+}
+function startGame(){hideModal();S.started=true;S.playing=true;syncPlay();}
+function showIntro(){
+  const tour='Tap any node to inspect it. White flashes are blocks spreading peer to peer, orange flashes are blocks you mined, and red ones are orphaned. The orange dot is you.';
+  if(S.mode==='late') return showModal({date:'1 January 2013',title:'The ASIC era begins',body:'The price is about $13 and the first mining ASICs are about to ship. You start with $3,000, one node and no hardware.',intro:tour,actions:[{label:'Start the clock',primary:1,fn:startGame}]});
+  if(S.mode==='hard') return showModal({date:'3 January 2009',title:'Hard mode',body:'No free CPU. You start with $1,000 and one node. Coins can be bought from October 2009, and your first mining rig unlocks in July 2010.',intro:tour,actions:[{label:'Start the clock',primary:1,fn:startGame}]});
+  showModal({date:'3 January 2009',title:'You run the first node',
+    body:'Bitcoin has one node and one miner: you. Grow the network, mine blocks, trade coins and ride 17 years of real history, from a price of nothing to today.',
+    intro:tour,
+    actions:[{label:'Start the clock',primary:1,fn:startGame},{label:'Start in 2013',fn:()=>reset('late')},{label:'Hard mode',fn:()=>reset('hard')}]});
+}
+function reset(mode){buildWorld(mode||'classic'); showIntro();}
+function restore(o){
+  buildWorld(o.mode||'classic');
+  Object.assign(S,o,{playing:false,done:false,started:true,speed:1,log:[]});
+  for(let i=1;i<S.own;i++) addNode(true,S.t);
+  for(let i=0;i<300;i++) syncNodes(S.t);
+  nodes.forEach(x=>{x.born=-1e9;}); for(let i=0;i<150;i++) physics();
+  rebuildLog(); renderBadges(); $('ap').checked=S.autoPause; syncPlay(); ui();
+}
+$('play').onclick=()=>{ if(S.done||modalOn()) return; S.playing=!S.playing; syncPlay(); };
+document.querySelectorAll('.sp').forEach(b=>b.onclick=()=>{S.speed=+b.dataset.sp;document.querySelectorAll('.sp').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));});
+const modalOn=()=>$('modal').classList.contains('on');
+$('skip').onclick=()=>{
+  if(S.done||modalOn()) return;
+  const nxt=EV[S.ei]; const target=nxt?nxt.at:END; const was=S.playing; S.playing=true;
+  advance(Math.max(0,(target-S.t)/DAY)+0.01);
+  S.playing=(modalOn()||S.done)?false:was; syncPlay();
+};
+$('ap').onchange=e=>{S.autoPause=e.target.checked;};
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
+$('panels').addEventListener('click',e=>{
+  const t=e.target.closest('button'); if(!t) return;
+  if(t.dataset.hw) buyHW(t.dataset.hw);
+  else if(t.dataset.buy) buyBtc(t.dataset.buy==='all'?S.cash:+t.dataset.buy);
+  else if(t.dataset.sell) sellBtc(+t.dataset.sell);
+  else if(t.id==='addNode') runNode();
+  ui();
+});
+document.addEventListener('keydown',e=>{ if(e.code==='Space'&&e.target===document.body){e.preventDefault();$('play').click();} });
+cv.addEventListener('pointerdown',e=>{
+  const r=cv.getBoundingClientRect(), mx=e.clientX-r.left, my=e.clientY-r.top;
+  let best=null,bd=18;
+  for(const n of nodes){const d=Math.hypot(sx(n.x)-mx,sy(n.y)-my);if(d<bd){bd=d;best=n;}}
+  selected=best; const el=$('nodeinfo');
+  if(best){
+    const yrs=(S.t-best.bornT)/(365.25*DAY);
+    el.textContent=(best.own?'Your node':({v4:'IPv4 node',v6:'IPv6 node',tor:'Tor node'})[best.type])+' · '+best.adj.length+' peers · '+(yrs<0.1?'just joined':yrs.toFixed(1)+' yrs in network');
+    el.style.display='block';
+  } else el.style.display='none';
+});
+function resize(){
+  const r=cv.getBoundingClientRect(); DPR=Math.min(2,window.devicePixelRatio||1);
+  W=r.width;H=r.height; cv.width=W*DPR;cv.height=H*DPR;
+}
+new ResizeObserver(resize).observe(cv); resize();
+
+/* ---------- main loop ---------- */
+let last=performance.now(), uiAcc=0, chartAcc=0;
+function frame(now){
+  const dt=Math.min(0.05,(now-last)/1000); last=now;
+  if(S.playing){
+    advance(S.speed*25*dt);
+    // block waves
+    if(now-lastWave>1500/Math.min(S.speed,3)&&nodes.length){
+      lastWave=now;
+      const m=mining(S.t);
+      const own=nodes.filter(n=>n.own);
+      let origin,mine=false;
+      if(own.length&&Math.random()<m.share){origin=own[(Math.random()*own.length)|0];mine=true;}
+      else {const others=nodes.filter(n=>!n.own);origin=others.length?others[(Math.random()*others.length)|0]:nodes[0];}
+      let kind='w';
+      if(mine){
+        if(Math.random()<m.orph){kind='bad';pops.push({n:origin,t0:now,txt:'orphaned',bad:1});$('sr').textContent='Your block was orphaned.';}
+        else{kind='mine';pops.push({n:origin,t0:now,txt:'+'+m.rw+' BTC'});$('sr').textContent='Block found, plus '+m.rw+' BTC.';}
+      }
+      avgHops=startWave(origin,kind);
+    }
+  }
+  syncNodes(S.t);
+  physics(); physics();
+  fitCam();
+  if(S.playing){
+    txAcc+=dt*(2+Math.min(30,Math.log10(txPerDay(S.t)+1)*4.5));
+    while(txAcc>=1&&txs.length<140&&!RM){txAcc--;const a=nodes[(Math.random()*nodes.length)|0];if(a&&a.adj.length){txs.push({a,b:a.adj[(Math.random()*a.adj.length)|0],t0:now,d:500+Math.random()*500});}}
+    txAcc=Math.min(txAcc,3);
+  }
+  draw(now);
+  uiAcc+=dt; if(uiAcc>0.25){uiAcc=0;ui();}
+  chartAcc+=dt; if(chartAcc>1&&$('pn-tl').classList.contains('on')){chartAcc=0;drawCharts();}
+  requestAnimationFrame(frame);
+}
+buildHW();
+document.querySelectorAll('.tab').forEach(b=>{const d=b.dataset.tab;b.id='tab-'+d;b.setAttribute('aria-controls','pn-'+d);const p=$('pn-'+d);p.setAttribute('role','tabpanel');p.setAttribute('aria-labelledby','tab-'+d);});
+reset();
+{
+  const sv=loadSave();
+  if(sv&&sv.t>START&&sv.t<END){
+    showModal({date:dfmt(sv.t),title:'Welcome back',body:'Your last run reached '+dfmt(sv.t)+'. Pick up where you left off, or start a new game.',
+      actions:[{label:'Continue',primary:1,fn:()=>{hideModal();restore(sv);S.playing=true;syncPlay();}},{label:'New game',fn:()=>{clearSave();showIntro();}}]});
+  }
+}
+setInterval(save,5000);
+window.addEventListener('pagehide',save);
+document.addEventListener('visibilitychange',()=>{if(document.hidden){save();if(S&&S.playing){S.playing=false;syncPlay();}}});
+for(let i=0;i<30;i++) physics();
+requestAnimationFrame(frame);
+})();
+</script>
+<div id="fh2" style="position:fixed;right:8px;bottom:8px;z-index:9999;background:rgba(20,20,20,.88);color:#eee;padding:6px 8px;border-radius:8px;font:12px system-ui" aria-label="FalconHub v2 save tools">
+<span title="Historical simulation game — not financial advice">FalconHub v2.1 · simulation, not financial advice</span>
+<button id="fh2seed" aria-label="Current seed. Activate to set a new seed">Seed: ?</button><button id="fh2exp">Export save</button><button id="fh2imp">Import save</button>
+<input type="file" id="fh2file" accept="application/json" hidden aria-label="Import save file"></div>
+<script>
+(function(){var KEY='genesis-block-v1';
+var sb=document.getElementById('fh2seed');sb.textContent='Seed: '+(window.__fhSeed||'?');
+sb.title='Seed (session '+(window.__fhSeedSession||1)+'). Click to set a new seed; this reloads.';
+sb.onclick=function(){var v=prompt('Set seed for Genesis Block (blank cancels). Reloads with session counter reset:',window.__fhSeed||'');
+if(v==null||v.trim()==='')return;localStorage.setItem('fh2-seed-genesis',v.trim());localStorage.setItem('fh2-seedn-genesis','0');location.reload()};
+document.getElementById('fh2exp').onclick=function(){var raw=localStorage.getItem(KEY);if(!raw){alert('No save yet');return}
+var blob=new Blob([JSON.stringify({schema:'falconhub-save-v2',game:'Genesis_Block_V2_43_qgpg',version:'2.1.0-falconhub.1',exportedAt:new Date().toISOString(),seed:window.__fhSeed||null,keys:{[KEY]:raw}},null,2)],{type:'application/json'});
+var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='genesis-block-save.json';a.click();URL.revokeObjectURL(a.href)};
+var f=document.getElementById('fh2file');
+document.getElementById('fh2imp').onclick=function(){f.click()};
+f.onchange=function(){var file=f.files[0];if(!file)return;file.text().then(function(t){try{var d=JSON.parse(t);
+if(d.schema!=='falconhub-save-v2'||!d.keys||typeof d.keys[KEY]!=='string')throw new Error('bad schema');
+var parsed=JSON.parse(d.keys[KEY]);
+if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw new Error('save is not an object');
+if(window.__fhValidateSave&&!window.__fhValidateSave(parsed))throw new Error('save fields invalid');
+if(!confirm('Replace current Genesis Block save and reload?'))return;
+localStorage.setItem(KEY,d.keys[KEY]);
+if(d.seed!=null)localStorage.setItem('fh2-seed-genesis',String(d.seed));
+location.reload()}catch(e){alert('Import failed: '+e.message)}})};
+})();
+</script>
+</body>
+</html>
